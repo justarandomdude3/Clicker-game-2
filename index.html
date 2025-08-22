@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1-Day Clicker Challenge</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    text-align: center;
+    background: #202020;
+    color: #fff;
+    padding: 20px;
+  }
+  button {
+    font-size: 16px;
+    padding: 10px 20px;
+    margin: 10px;
+    cursor: pointer;
+    border-radius: 10px;
+    border: none;
+    background: #4caf50;
+    color: white;
+  }
+  button:hover {
+    background: #45a049;
+  }
+  #clickButton {
+    font-size: 48px; /* 3x bigger text */
+    padding: 40px 80px; /* 3x bigger size */
+    margin: 20px;
+    background: #ff9800;
+  }
+  .stats, .upgrades, .achievements {
+    margin-top: 20px;
+    font-size: 18px;
+  }
+  .upgrade-list, .achievement-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .upgrade, .achievement {
+    background: #333;
+    padding: 15px;
+    border-radius: 12px;
+    box-shadow: 0 0 10px #111;
+  }
+  .unlocked {
+    border: 2px solid gold;
+    background: #444;
+  }
+  input {
+    font-size: 16px;
+    padding: 5px;
+    width: 200px;
+    margin-top: 15px;
+  }
+</style>
+</head>
+<body>
+
+<h1>1-Day Clicker Challenge</h1>
+
+<button id="clickButton">CLICK ME!</button>
+<button id="prestigeButton">Prestige (Reset for Bonus)</button>
+
+<div class="stats">
+  <p>Points: <span id="points">0</span></p>
+  <p>Points/sec: <span id="pps">0</span></p>
+  <p>Click Power: <span id="clickPower">1</span></p>
+  <p>Prestige Bonus: <span id="prestigeBonus">1.00x</span></p>
+</div>
+
+<h2>Upgrades</h2>
+<div class="upgrade-list">
+  <div class="upgrade"><button onclick="buyUpgrade('clickPower')">Click Power (+1 per click) <br>Cost: <span id="costClickPower">10</span></button></div>
+  <div class="upgrade"><button onclick="buyUpgrade('autoClicker')">Auto Clicker (+1/sec) <br>Cost: <span id="costAutoClicker">50</span></button></div>
+  <div class="upgrade"><button onclick="buyUpgrade('multiplier')">Multiplier (+0.2x all gain) <br>Cost: <span id="costMultiplier">500</span></button></div>
+  <div class="upgrade"><button onclick="buyUpgrade('superClick')">Super Click (+10 per click) <br>Cost: <span id="costSuperClick">2000</span></button></div>
+  <div class="upgrade"><button onclick="buyUpgrade('research')">Research (improves scaling) <br>Cost: <span id="costResearch">10000</span></button></div>
+  <div class="upgrade"><button onclick="buyUpgrade('idleBoost')">Idle Boost (+5% PPS) <br>Cost: <span id="costIdleBoost">25000</span></button></div>
+  <div class="upgrade"><button onclick="buyUpgrade('prestigeBoost')">Prestige Boost (+10% bonus) <br>Cost: <span id="costPrestigeBoost">100000</span></button></div>
+</div>
+
+<h2>Achievements</h2>
+<div class="achievement-list" id="achievementList"></div>
+
+<h2>Secret Code</h2>
+<input type="text" id="codeInput" placeholder="Enter secret code">
+<button onclick="redeemCode()">Redeem</button>
+
+<script>
+let points = 0;
+let clickPower = 1;
+let autoClickers = 0;
+let multiplier = 1;
+let superClick = 0;
+let researchLevel = 0;
+let idleBoost = 0;
+let prestigeBonus = 1;
+let prestigePoints = 0;
+let freeUpgrades = false;
+let achievementBoost = 1; // multiplier from achievements
+
+// Upgrade costs
+let costs = {
+  clickPower: 10,
+  autoClicker: 50,
+  multiplier: 500,
+  superClick: 2000,
+  research: 10000,
+  idleBoost: 25000,
+  prestigeBoost: 100000
+};
+
+// Achievement system
+let achievements = [
+  {name: "First Click", desc: "Click once.", unlocked: false, condition: () => totalClicks >= 1, reward: () => { achievementBoost *= 1.05; }},
+  {name: "Click Master", desc: "Click 100 times.", unlocked: false, condition: () => totalClicks >= 100, reward: () => { achievementBoost *= 1.10; }},
+  {name: "Millionaire", desc: "Reach 1,000,000 points.", unlocked: false, condition: () => points >= 1e6, reward: () => { multiplier *= 1.2; }},
+  {name: "Idle Grinder", desc: "Reach 100 PPS.", unlocked: false, condition: () => getPPS() >= 100, reward: () => { idleBoost += 5; }},
+  {name: "Prestiger", desc: "Prestige once.", unlocked: false, condition: () => prestigePoints >= 1, reward: () => { prestigeBonus *= 1.2; }},
+  {name: "Cheater?", desc: "Use a secret code.", unlocked: false, condition: () => usedCode, reward: () => { multiplier *= 1.5; }}
+];
+
+let totalClicks = 0;
+let usedCode = false;
+
+function format(num) {
+  if (num >= 1e9) return num.toExponential(2);
+  return Math.floor(num).toLocaleString();
+}
+
+function updateDisplay() {
+  document.getElementById("points").textContent = format(points);
+  document.getElementById("pps").textContent = format(getPPS());
+  document.getElementById("clickPower").textContent = clickPower + superClick;
+  document.getElementById("prestigeBonus").textContent = prestigeBonus.toFixed(2) + "x";
+
+  // Update costs
+  for (let key in costs) {
+    let spanId = "cost" + key.charAt(0).toUpperCase() + key.slice(1);
+    document.getElementById(spanId).textContent = freeUpgrades ? "FREE" : format(costs[key]);
+  }
+
+  // Update achievements
+  let list = document.getElementById("achievementList");
+  list.innerHTML = "";
+  achievements.forEach(a => {
+    let div = document.createElement("div");
+    div.className = "achievement" + (a.unlocked ? " unlocked" : "");
+    div.innerHTML = `<b>${a.name}</b><br>${a.desc}<br>${a.unlocked ? "✅ Unlocked!" : "❌ Locked"}`;
+    list.appendChild(div);
+  });
+}
+
+function clickButton() {
+  points += (clickPower + superClick) * multiplier * prestigeBonus * achievementBoost;
+  totalClicks++;
+  checkAchievements();
+  updateDisplay();
+}
+
+function buyUpgrade(type) {
+  if (freeUpgrades || points >= costs[type]) {
+    if (!freeUpgrades) points -= costs[type];
+    if (type === "clickPower") clickPower++;
+    else if (type === "autoClicker") autoClickers++;
+    else if (type === "multiplier") multiplier += 0.2;
+    else if (type === "superClick") superClick += 10;
+    else if (type === "research") researchLevel++;
+    else if (type === "idleBoost") idleBoost++;
+    else if (type === "prestigeBoost") prestigeBonus *= 1.1;
+
+    if (!freeUpgrades) costs[type] = Math.floor(costs[type] * (1.5 + researchLevel * 0.1));
+    updateDisplay();
+  }
+}
+
+function getPPS() {
+  return (autoClickers * multiplier * prestigeBonus * achievementBoost) * (1 + idleBoost * 0.05);
+}
+
+setInterval(() => {
+  points += getPPS();
+  checkAchievements();
+  updateDisplay();
+}, 1000);
+
+function prestige() {
+  if (points > 1e6) {
+    prestigePoints += Math.floor(points / 1e6);
+    prestigeBonus = 1 + prestigePoints * 0.5;
+    points = 0;
+    clickPower = 1;
+    autoClickers = 0;
+    multiplier = 1;
+    superClick = 0;
+    researchLevel = 0;
+    idleBoost = 0;
+
+    costs = {
+      clickPower: 10,
+      autoClicker: 50,
+      multiplier: 500,
+      superClick: 2000,
+      research: 10000,
+      idleBoost: 25000,
+      prestigeBoost: 100000
+    };
+
+    alert("You prestiged! New bonus: " + prestigeBonus.toFixed(2) + "x");
+    checkAchievements();
+    updateDisplay();
+  } else {
+    alert("Need at least 1e6 points to prestige!");
+  }
+}
+
+function redeemCode() {
+  const code = document.getElementById("codeInput").value.trim();
+  if (code === "SimonDaOwner") {
+    freeUpgrades = true;
+    alert("All upgrades are now FREE!");
+  } else if (code === "jaydenisacheater") {
+    points += 1e300;
+    alert("You received 1e300 points!");
+  } else {
+    alert("Invalid code!");
+  }
+  usedCode = true;
+  checkAchievements();
+  document.getElementById("codeInput").value = "";
+  updateDisplay();
+}
+
+function checkAchievements() {
+  achievements.forEach(a => {
+    if (!a.unlocked && a.condition()) {
+      a.unlocked = true;
+      a.reward();
+      alert("Achievement Unlocked: " + a.name + "!\nBoost Applied!");
+    }
+  });
+}
+
+document.getElementById("clickButton").addEventListener("click", clickButton);
+document.getElementById("prestigeButton").addEventListener("click", prestige);
+
+updateDisplay();
+</script>
+</body>
+</html>
